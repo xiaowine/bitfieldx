@@ -2,15 +2,13 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod bitfield;
 mod enumeration;
 mod layout;
+mod types;
 
 use proc_macro::TokenStream;
-use proc_macro2::TokenStream as Tokens;
-use quote::{format_ident, quote, quote_spanned};
-use syn::{Data, DeriveInput, Error, Fields, Ident, Result, parse_macro_input};
-
-use layout::{Field, Kind};
+use syn::{DeriveInput, Error, TypePath, parse_macro_input};
 
 /// Derives `const fn from_bits` and `const fn into_bits` for an enum.
 ///
@@ -52,6 +50,15 @@ use layout::{Field, Kind};
 /// #[derive(BitfieldEnum)]
 /// #[repr(u16)]
 /// enum TooWide { Code = 256, Unknown(u8) }
+/// ```
+///
+/// Implicit numbering must also fit the payload, even when the enum is wider.
+///
+/// ```compile_fail
+/// use bitfieldx::BitfieldEnum;
+/// #[derive(BitfieldEnum)]
+/// #[repr(u16)]
+/// enum Overflow { Last = 255, Next, Other(u8) }
 /// ```
 #[proc_macro_derive(BitfieldEnum)]
 pub fn derive_bitfield_enum(input: TokenStream) -> TokenStream {
@@ -118,6 +125,58 @@ pub fn derive_bitfield_enum(input: TokenStream) -> TokenStream {
 /// };
 /// ```
 ///
+/// A zero-width field cannot participate in a layout.
+///
+/// ```compile_fail
+/// use bitfieldx::bitfield;
+/// #[bitfield(u8)]
+/// struct Empty { #[bits(0)] value: u8, tail: u8 }
+/// ```
+///
+/// Specify a field's width only once.
+///
+/// ```compile_fail
+/// use bitfieldx::bitfield;
+/// #[bitfield(u8)]
+/// struct Repeated { #[bits(8)] #[bits(8)] value: u8 }
+/// ```
+///
+/// A reserved range cannot also expose a value.
+///
+/// ```compile_fail
+/// use bitfieldx::bitfield;
+/// #[bitfield(u8)]
+/// struct Mixed { #[bits(8)] #[skip(8)] pad: () }
+/// ```
+///
+/// A type alias cannot impersonate a smaller primitive, even with a matching name.
+///
+/// ```compile_fail
+/// use bitfieldx::bitfield;
+/// mod wire { pub use core::primitive::u16 as u8; }
+/// #[bitfield(u16)]
+/// struct Aliased { low: wire::u8, high: u8 }
+/// ```
+///
+/// The same check applies when a local import shadows a primitive.
+///
+/// ```compile_fail
+/// use bitfieldx::bitfield;
+/// use core::primitive::u16 as u8;
+/// #[bitfield(u16)]
+/// struct Shadowed { low: u8, high: core::primitive::u8 }
+/// ```
+///
+/// A declaration can promote its own layout warning to an error.
+///
+/// ```compile_fail
+/// #![allow(deprecated)]
+/// use bitfieldx::bitfield;
+/// #[bitfield(u8)]
+/// #[deny(deprecated)]
+/// struct MissingBits { #[bits(7)] index: u8 }
+/// ```
+///
 /// Unassigned high bits trigger a warning. This example promotes it to an error.
 ///
 /// ```compile_fail
@@ -128,134 +187,9 @@ pub fn derive_bitfield_enum(input: TokenStream) -> TokenStream {
 /// ```
 #[proc_macro_attribute]
 pub fn bitfield(args: TokenStream, input: TokenStream) -> TokenStream {
-    let storage = parse_macro_input!(args as Ident);
+    let storage = parse_macro_input!(args as TypePath);
     let item = parse_macro_input!(input as DeriveInput);
-    expand(storage, item)
+    bitfield::expand(storage, item)
         .unwrap_or_else(Error::into_compile_error)
         .into()
-}
-
-fn expand(storage: Ident, item: DeriveInput) -> Result<Tokens> {
-    let capacity = layout::unsigned_width(&storage).ok_or_else(|| {
-        Error::new(
-            storage.span(),
-            "expected u8, u16, u32, u64 or u128 as bitfield storage",
-        )
-    })?;
-    let name = &item.ident;
-    if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
-        return Err(Error::new(
-            name.span(),
-            "bitfields cannot have generic parameters or a where clause",
-        ));
-    }
-    let Data::Struct(syn::DataStruct {
-        fields: Fields::Named(fields),
-        ..
-    }) = item.data
-    else {
-        return Err(Error::new(
-            name.span(),
-            "expected a struct with named fields",
-        ));
-    };
-    let layout = layout::parse(name, &storage, capacity, &fields)?;
-    let used = layout.used;
-    let methods = layout.fields.iter().map(|field| accessors(&storage, field));
-    // Stable Rust exposes warnings through lints. Keep the helper local to this item.
-    let warning = (used < capacity).then(|| {
-        let note = format!("bitfield `{name}` uses {used} of {capacity} bits; use #[skip({})] to reserve the remaining space", capacity - used);
-        quote_spanned! {name.span()=>
-            const _: () = {
-                #[deprecated(note = #note)]
-                const UNASSIGNED_BITS: () = ();
-                UNASSIGNED_BITS
-            };
-        }
-    });
-    let attrs = item.attrs;
-    let vis = item.vis;
-    Ok(quote! {
-        #warning
-        #(#attrs)*
-        #[repr(transparent)]
-        #vis struct #name(::core::primitive::#storage);
-
-        impl #name {
-            /// Wraps the raw integer, preserving all reserved bits.
-            #[must_use]
-            #vis const fn from_bits(__raw: ::core::primitive::#storage) -> Self { Self(__raw) }
-            /// Returns the entire integer, including reserved bits.
-            #[must_use]
-            #vis const fn into_bits(self) -> ::core::primitive::#storage { self.0 }
-            #(#methods)*
-        }
-    })
-}
-
-fn accessors(storage: &Ident, field: &Field<'_>) -> Tokens {
-    let get = field.name;
-    let set = &field.setter;
-    let vis = &field.source.vis;
-    let ty = &field.source.ty;
-    let docs = field
-        .source
-        .attrs
-        .iter()
-        .filter(|a| a.path().is_ident("doc"));
-    let offset = field.offset;
-    let width = field.width;
-    let end = offset + width - 1;
-    let read_doc = format!("Reads `{get}` from bits {offset}..={end}.");
-    let write_doc = format!("Writes `{get}` to bits {offset}..={end}, preserving all other bits.");
-    let storage = quote!(::core::primitive::#storage);
-    // A right shift handles the full 128-bit case without shifting by 128.
-    let mask = u128::MAX >> (128 - width);
-    let raw = quote! { ((self.0 >> #offset) & (#mask as #storage)) };
-    let (read, write, checked) = match field.kind {
-        Kind::Bool => (quote!(#raw != 0), quote!(__value), false),
-        Kind::Unsigned(bits) => (quote!(#raw as #ty), quote!(__value), width < bits),
-        Kind::Custom => {
-            let repr = format_ident!("u{}", width.max(8).next_power_of_two());
-            (
-                quote!(<#ty>::from_bits(#raw as ::core::primitive::#repr)),
-                quote!({ let __encoded: ::core::primitive::#repr = __value.into_bits(); __encoded }),
-                true,
-            )
-        }
-    };
-    let update = quote! {
-        self.0 = (self.0 & !((#mask as #storage) << #offset)) | ((__bits as #storage) << #offset);
-    };
-    let setter = if checked {
-        let message = format!("value for `{get}` exceeds its {width}-bit range");
-        quote! {
-            #[doc = #write_doc]
-            ///
-            /// # Errors
-            /// Returns an error without changing any bits if the encoded value does not fit.
-            #vis const fn #set(&mut self, __value: #ty) -> ::core::result::Result<(), &'static ::core::primitive::str> {
-                let __bits = #write;
-                if __bits as ::core::primitive::u128 > #mask {
-                    return ::core::result::Result::Err(#message);
-                }
-                #update
-                ::core::result::Result::Ok(())
-            }
-        }
-    } else {
-        quote! {
-            #[doc = #write_doc]
-            #vis const fn #set(&mut self, __value: #ty) {
-                let __bits = #write;
-                #update
-            }
-        }
-    };
-    quote! {
-        #(#docs)*
-        #[doc = #read_doc]
-        #vis const fn #get(&self) -> #ty { #read }
-        #setter
-    }
 }

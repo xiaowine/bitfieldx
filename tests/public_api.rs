@@ -19,7 +19,7 @@ pub mod wire {
         /// Implicitly follows Ready.
         Busy,
         /// Holds the raw integer.
-        Other(u16),
+        Other(::core::primitive::u16),
         /// The preceding payload also counts in Rust's numbering.
         Waiting,
         /// Valid in the enum but too large for a 12-bit field.
@@ -34,7 +34,7 @@ pub mod wire {
         reserved: (),
         /// Message type on the wire.
         #[bits(12)]
-        pub r#type: u16,
+        pub r#type: core::primitive::u16,
         pub enabled: bool,
     }
 }
@@ -100,4 +100,20 @@ fn derived_codes_preserve_gaps_and_check_field_width() {
     assert!(word.set_code(Code::Extended).is_err());
     assert!(word.set_code(Code::Other(u16::MAX)).is_err());
     assert_eq!(word.into_bits(), 0xafff);
+}
+
+#[test]
+fn qualified_fields_keep_their_width_when_primitive_names_are_shadowed() {
+    use core::primitive::u16 as u8;
+
+    #[bitfieldx::bitfield(u16)]
+    struct Bytes {
+        low: ::core::primitive::u8,
+        high: core::primitive::u8,
+    }
+    let initial: u8 = 0xab00;
+    let mut bytes = Bytes::from_bits(initial);
+    bytes.set_low(0xff);
+    assert_eq!(bytes.high(), 0xab);
+    assert_eq!(bytes.into_bits(), 0xabff);
 }

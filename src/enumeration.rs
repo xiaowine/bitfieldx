@@ -2,7 +2,7 @@ use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 use syn::{Data, DeriveInput, Error, Expr, ExprLit, Fields, Ident, Lit, Result, Type, Variant};
 
-use crate::layout::unsigned_width;
+use crate::types::unsigned;
 
 pub(super) fn expand(item: DeriveInput) -> Result<TokenStream> {
     let name = &item.ident;
@@ -99,10 +99,9 @@ fn payload_type(variant: &Variant) -> Result<(&Ident, u32)> {
     if let Fields::Unnamed(fields) = &variant.fields
         && fields.unnamed.len() == 1
         && let Type::Path(path) = &fields.unnamed[0].ty
-        && let Some(id) = path.path.get_ident()
-        && let Some(width) = unsigned_width(id)
+        && let Some(storage) = unsigned(path)
     {
-        return Ok((id, width));
+        return Ok(storage);
     }
     Err(Error::new_spanned(
         variant,

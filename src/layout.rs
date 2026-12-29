@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use quote::format_ident;
 use syn::{Error, FieldsNamed, Ident, LitInt, Result, Type, ext::IdentExt};
 
+use crate::types::{primitive_ident, unsigned_width};
+
 pub(super) struct Layout<'a> {
     pub fields: Vec<Field<'a>>,
     pub used: u32,
@@ -12,31 +14,14 @@ pub(super) struct Field<'a> {
     pub source: &'a syn::Field,
     pub name: &'a Ident,
     pub setter: Ident,
-    pub kind: Kind,
+    pub kind: Kind<'a>,
     pub offset: u32,
     pub width: u32,
 }
 
-pub(super) enum Kind {
-    Bool,
-    Unsigned(u32),
+pub(super) enum Kind<'a> {
+    Primitive { id: &'a Ident, bits: u32 },
     Custom,
-}
-
-pub(super) fn unsigned_width(ty: &Ident) -> Option<u32> {
-    if ty == "u8" {
-        Some(8)
-    } else if ty == "u16" {
-        Some(16)
-    } else if ty == "u32" {
-        Some(32)
-    } else if ty == "u64" {
-        Some(64)
-    } else if ty == "u128" {
-        Some(128)
-    } else {
-        None
-    }
 }
 
 pub(super) fn parse<'a>(
@@ -98,7 +83,7 @@ pub(super) fn parse<'a>(
     Ok(layout)
 }
 
-fn field_layout(field: &syn::Field) -> Result<(u32, Option<Kind>)> {
+fn field_layout(field: &syn::Field) -> Result<(u32, Option<Kind<'_>>)> {
     let mut explicit = None;
     for attr in &field.attrs {
         if attr.path().is_ident("doc") {
@@ -139,18 +124,23 @@ fn field_layout(field: &syn::Field) -> Result<(u32, Option<Kind>)> {
             "expected bool, a fixed-width unsigned integer or a custom type",
         ));
     };
-    let id = &path
-        .path
-        .segments
-        .last()
-        .expect("non-empty type path")
-        .ident;
     let width = explicit.map(|(width, _)| width);
-    let (kind, capacity) = if id == "bool" {
-        (Kind::Bool, 1)
-    } else if let Some(bits) = unsigned_width(id) {
-        (Kind::Unsigned(bits), bits)
-    } else {
+    if let Some(id) = primitive_ident(path) {
+        let capacity = if id == "bool" {
+            Some(1)
+        } else {
+            unsigned_width(id)
+        };
+        if let Some(bits) = capacity {
+            let width = width.unwrap_or(bits);
+            if width > bits {
+                return Err(Error::new_spanned(
+                    ty,
+                    format!("`{id}` cannot store a {width}-bit field"),
+                ));
+            }
+            return Ok((width, Some(Kind::Primitive { id, bits })));
+        }
         if matches!(
             id.to_string().as_str(),
             "i8" | "i16"
@@ -171,16 +161,7 @@ fn field_layout(field: &syn::Field) -> Result<(u32, Option<Kind>)> {
                 "unsupported primitive type for a bitfield",
             ));
         }
-        let width =
-            width.ok_or_else(|| Error::new_spanned(ty, "custom fields require #[bits(N)]"))?;
-        return Ok((width, Some(Kind::Custom)));
-    };
-    let width = width.unwrap_or(capacity);
-    if width > capacity {
-        return Err(Error::new_spanned(
-            ty,
-            format!("`{id}` cannot store a {width}-bit field"),
-        ));
     }
-    Ok((width, Some(kind)))
+    let width = width.ok_or_else(|| Error::new_spanned(ty, "custom fields require #[bits(N)]"))?;
+    Ok((width, Some(Kind::Custom)))
 }

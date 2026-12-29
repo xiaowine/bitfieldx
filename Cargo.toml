@@ -2,6 +2,7 @@
 name = "bitfieldx"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 license = "Apache-2.0"
 description = "Define packed unsigned bitfields with const accessors and checked writes"
 readme = "README.md"
