@@ -6,7 +6,7 @@ Define bitfields with a Rust struct. `#[bitfield]` checks the layout at compile 
 
 ## Installation
 
-Add the Git dependency to `Cargo.toml`.
+Requires **Rust 1.88.0 or newer**. Add the Git dependency to `Cargo.toml`.
 
 ```toml
 [dependencies]

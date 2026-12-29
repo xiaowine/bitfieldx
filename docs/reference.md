@@ -16,7 +16,7 @@ Fields occupy consecutive bits starting at bit 0, the least significant bit. Reo
 | `#[skip(3)] reserved: ()` | 3 | No accessors |
 | `#[bits(2)] state: State` | 2 | Checks the encoded value |
 
-`#[bits(N)]` sets the stored width without changing the Rust type. Unsigned integers use their full width by default. Write primitive types directly. The macro does not resolve aliases or support signed integers, pointer-sized integers, floats, arrays, or references as native fields.
+`#[bits(N)]` sets the stored width without changing the Rust type. Unsigned integers use their full width by default. Use primitive names directly or qualify them with `core::primitive` or `std::primitive`, with or without a leading `::`. The same spelling rules apply to storage types and enum payloads. The macro does not resolve aliases or support signed integers, pointer-sized integers, floats, arrays, or references as native fields.
 
 `#[skip(N)]` counts toward the total width and preserves the original bits during writes. Start with `from_bits(0)` or derive `Default` to initialize them to zero.
 
@@ -25,7 +25,7 @@ Fields occupy consecutive bits starting at bit 0, the least significant bit. Reo
 Use one positive integer literal for `N` and at most one layout attribute per field. A zero width, a field wider than its type, or `#[skip]` on a type other than `()` causes a compile error.
 
 - Exceeding the storage width fails at the first field that does not fit.
-- Leaving high bits unassigned preserves them and triggers a warning. Reserve them explicitly with `#[skip(N)]` if the gap is intentional. The warning uses the `deprecated` lint, so `deny(deprecated)` or `deny(warnings)` makes it an error.
+- Leaving high bits unassigned preserves them and triggers a warning. Reserve them explicitly with `#[skip(N)]` if the gap is intentional. The warning uses the `deprecated` lint. Place `#[allow(deprecated)]` or `#[deny(deprecated)]` below `#[bitfield(T)]` to change the lint level for one declaration.
 
 ## Generated methods
 
@@ -77,6 +77,9 @@ Use `#[bits(N)]` and provide two visible inherent methods, `const fn from_bits(r
 ### Enums
 
 `#[derive(BitfieldEnum)]` generates both conversions. Unit variants use Rust’s numbering, starting at zero. For explicit codes, use unsigned integer literals and a primitive `#[repr]`. The single tuple variant can have any name. Its payload (`u8` through `u128`) sets the conversion type and preserves unknown codes. It also counts in Rust’s numbering, so place it last for consecutive codes.
+
+`from_bits` accepts the entire payload range, even when the enum covers every code in a narrower field. Decoding prefers known variants. In the example below, `State::Unknown(1)` encodes as `1` and decodes as `State::Ready`. The raw code survives the round trip.
+
 
 For custom mappings, omit the derive and implement both `const fn` methods. The [manual example](https://github.com/xiaowine/bitfieldx/blob/main/examples/enum_manual.rs) reads codes `1` and `2` as `Active`, writes `Active` as `1`, and preserves unknown codes.
 

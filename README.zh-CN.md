@@ -6,7 +6,7 @@
 
 ## 安装
 
-在 `Cargo.toml` 中添加 Git 依赖。
+最低版本为 **Rust 1.88.0**。在 `Cargo.toml` 中添加 Git 依赖。
 
 ```toml
 [dependencies]
