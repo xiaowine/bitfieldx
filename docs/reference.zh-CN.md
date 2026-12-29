@@ -76,31 +76,18 @@ assert_eq!(flags.into_bits().to_be_bytes(), [0x55, 0x42]);
 
 ### 枚举
 
-解码时要处理字段范围内的每一种位组合。可以用 `Unknown` 保留未知编码。
+`#[derive(BitfieldEnum)]` 会生成双向转换方法。无字段变体沿用 Rust 的枚举编号，默认从 0 开始。显式指定编码时，使用无符号整数字面量，并声明整数 `#[repr]`。枚举需要一个单字段元组变体来保存未知编码，名称不限。该变体的字段类型（`u8` 至 `u128` 的定长无符号整数）决定转换类型。它也参与 Rust 编号，连续编码时建议放在最后。
+
+需要自定义映射规则时，可以省略派生宏，手写两个 `const fn` 转换方法。[手写示例](../examples/enum_manual.rs) 将 `1` 和 `2` 都读作 `Active`，写入 `Active` 时统一使用 `1`，同时保留未知编码。
 
 ```rust
-use bitfieldx::bitfield;
+use bitfieldx::{BitfieldEnum, bitfield};
 
-#[derive(Debug, PartialEq)]
+#[derive(BitfieldEnum, Debug, PartialEq)]
+#[repr(u8)]
 enum State {
-    Ready,
+    Ready = 1,
     Unknown(u8),
-}
-
-impl State {
-    const fn from_bits(raw: u8) -> Self {
-        match raw {
-            1 => Self::Ready,
-            other => Self::Unknown(other),
-        }
-    }
-
-    const fn into_bits(self) -> u8 {
-        match self {
-            Self::Ready => 1,
-            Self::Unknown(raw) => raw,
-        }
-    }
 }
 
 #[bitfield(u8)]

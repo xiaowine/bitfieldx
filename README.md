@@ -6,7 +6,7 @@ Define bitfields with a Rust struct. `#[bitfield]` checks the layout at compile 
 
 ## Installation
 
-Add the Git dependency to `Cargo.toml`. You need read access to the repository.
+Add the Git dependency to `Cargo.toml`.
 
 ```toml
 [dependencies]
@@ -50,4 +50,5 @@ Run `cargo run --example basic` from the repository root. For another example, r
 
 - [Read and write fields](https://github.com/xiaowine/bitfieldx/blob/main/examples/basic.rs) · [Handle overflow](https://github.com/xiaowine/bitfieldx/blob/main/examples/overflow.rs) · [Build constants](https://github.com/xiaowine/bitfieldx/blob/main/examples/const_eval.rs)
 - [Preserve reserved bits](https://github.com/xiaowine/bitfieldx/blob/main/examples/reserved_bits.rs) · [Combine split fields](https://github.com/xiaowine/bitfieldx/blob/main/examples/non_contiguous.rs)
-- [Encode enums](https://github.com/xiaowine/bitfieldx/blob/main/examples/enum_field.rs) · [Nest bitfields](https://github.com/xiaowine/bitfieldx/blob/main/examples/nested.rs)
+- [Derive `BitfieldEnum`](https://github.com/xiaowine/bitfieldx/blob/main/examples/enum_field.rs) · [Map enum codes manually](https://github.com/xiaowine/bitfieldx/blob/main/examples/enum_manual.rs)
+- [Nest bitfields](https://github.com/xiaowine/bitfieldx/blob/main/examples/nested.rs)

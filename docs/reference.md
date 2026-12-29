@@ -76,31 +76,18 @@ Use `#[bits(N)]` and provide two visible inherent methods, `const fn from_bits(r
 
 ### Enums
 
-Decode every in-range bit pattern. Use an `Unknown` variant to preserve unrecognized codes.
+`#[derive(BitfieldEnum)]` generates both conversions. Unit variants use Rust’s numbering, starting at zero. For explicit codes, use unsigned integer literals and a primitive `#[repr]`. The single tuple variant can have any name. Its payload (`u8` through `u128`) sets the conversion type and preserves unknown codes. It also counts in Rust’s numbering, so place it last for consecutive codes.
+
+For custom mappings, omit the derive and implement both `const fn` methods. The [manual example](https://github.com/xiaowine/bitfieldx/blob/main/examples/enum_manual.rs) reads codes `1` and `2` as `Active`, writes `Active` as `1`, and preserves unknown codes.
 
 ```rust
-use bitfieldx::bitfield;
+use bitfieldx::{BitfieldEnum, bitfield};
 
-#[derive(Debug, PartialEq)]
+#[derive(BitfieldEnum, Debug, PartialEq)]
+#[repr(u8)]
 enum State {
-    Ready,
+    Ready = 1,
     Unknown(u8),
-}
-
-impl State {
-    const fn from_bits(raw: u8) -> Self {
-        match raw {
-            1 => Self::Ready,
-            other => Self::Unknown(other),
-        }
-    }
-
-    const fn into_bits(self) -> u8 {
-        match self {
-            Self::Ready => 1,
-            Self::Unknown(raw) => raw,
-        }
-    }
 }
 
 #[bitfield(u8)]

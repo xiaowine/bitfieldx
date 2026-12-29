@@ -6,7 +6,7 @@
 
 ## 安装
 
-在 `Cargo.toml` 中添加 Git 依赖。当前需要仓库读取权限。
+在 `Cargo.toml` 中添加 Git 依赖。
 
 ```toml
 [dependencies]
@@ -50,4 +50,5 @@ fn main() -> Result<(), &'static str> {
 
 - [基础读写](examples/basic.rs) · [越界处理](examples/overflow.rs) · [常量求值](examples/const_eval.rs)
 - [保留位](examples/reserved_bits.rs) · [非连续字段](examples/non_contiguous.rs)
-- [枚举转换](examples/enum_field.rs) · [嵌套位域](examples/nested.rs)
+- [用 `BitfieldEnum` 自动转换枚举](examples/enum_field.rs) · [手写枚举转换](examples/enum_manual.rs)
+- [嵌套位域](examples/nested.rs)

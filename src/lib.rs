@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod enumeration;
 mod layout;
 
 use proc_macro::TokenStream;
@@ -10,6 +11,54 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::{Data, DeriveInput, Error, Fields, Ident, Result, parse_macro_input};
 
 use layout::{Field, Kind};
+
+/// Derives `const fn from_bits` and `const fn into_bits` for an enum.
+///
+/// Unit variants use their Rust discriminants. Explicit codes must be unsigned
+/// integer literals. Exactly one tuple variant carries unrecognized values and
+/// determines the conversion type. The methods inherit the enum's visibility.
+///
+/// ```
+/// use bitfieldx::BitfieldEnum;
+///
+/// #[derive(BitfieldEnum, Debug, PartialEq)]
+/// enum Mode { Idle, Active, Unknown(u8) }
+///
+/// const MODE: Mode = Mode::from_bits(1);
+/// assert_eq!(MODE, Mode::Active);
+/// assert_eq!(Mode::from_bits(23).into_bits(), 23);
+/// ```
+///
+/// Decoding must account for unknown values.
+///
+/// ```compile_fail
+/// use bitfieldx::BitfieldEnum;
+/// #[derive(BitfieldEnum)]
+/// enum Missing { Idle, Active }
+/// ```
+///
+/// Only one variant may hold the raw integer.
+///
+/// ```compile_fail
+/// use bitfieldx::BitfieldEnum;
+/// #[derive(BitfieldEnum)]
+/// enum Ambiguous { Idle, Other(u8), Unknown(u8) }
+/// ```
+///
+/// A known code must fit the conversion type.
+///
+/// ```compile_fail
+/// use bitfieldx::BitfieldEnum;
+/// #[derive(BitfieldEnum)]
+/// #[repr(u16)]
+/// enum TooWide { Code = 256, Unknown(u8) }
+/// ```
+#[proc_macro_derive(BitfieldEnum)]
+pub fn derive_bitfield_enum(input: TokenStream) -> TokenStream {
+    enumeration::expand(parse_macro_input!(input as DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// Packs named fields into a transparent wrapper around a fixed-width unsigned integer.
 ///

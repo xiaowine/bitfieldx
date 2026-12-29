@@ -10,6 +10,22 @@ pub mod wire {
     /// The consumer uses a different result type in this module.
     pub type Result<T, E = u8> = core::result::Result<T, E>;
 
+    /// Device codes with gaps and an unrecognized payload.
+    #[derive(bitfieldx::BitfieldEnum, Debug, PartialEq)]
+    #[repr(u16)]
+    pub enum Code {
+        /// First known code.
+        Ready = 0x100,
+        /// Implicitly follows Ready.
+        Busy,
+        /// Holds the raw integer.
+        Other(u16),
+        /// The preceding payload also counts in Rust's numbering.
+        Waiting,
+        /// Valid in the enum but too large for a 12-bit field.
+        Extended = 0x1000,
+    }
+
     /// A control word with a field that spans a byte boundary.
     #[bitfield(u64)]
     #[derive(Clone, Copy)]
@@ -54,4 +70,34 @@ fn wider_input_is_checked_before_conversion_to_storage() {
     assert_eq!(byte.value(), 42);
     byte.set_value(255).unwrap();
     assert_eq!(byte.into_bits(), 255);
+}
+
+#[test]
+fn derived_codes_preserve_gaps_and_check_field_width() {
+    use wire::Code;
+
+    #[bitfieldx::bitfield(u16)]
+    struct Word {
+        #[bits(12)]
+        code: Code,
+        #[skip(4)]
+        reserved: (),
+    }
+
+    const RAW: u16 = {
+        let mut word = Word::from_bits(0xa000);
+        assert!(word.set_code(Code::Busy).is_ok());
+        word.into_bits()
+    };
+    assert_eq!(RAW, 0xa101);
+    let mut word = Word::from_bits(RAW);
+    assert_eq!(word.code(), Code::Busy);
+    assert_eq!(Code::from_bits(0x100), Code::Ready);
+    assert_eq!(Code::from_bits(0x102), Code::Other(0x102));
+    assert_eq!(Code::from_bits(0x103), Code::Waiting);
+    word.set_code(Code::Other(0xfff)).unwrap();
+    assert_eq!(word.code(), Code::Other(0xfff));
+    assert!(word.set_code(Code::Extended).is_err());
+    assert!(word.set_code(Code::Other(u16::MAX)).is_err());
+    assert_eq!(word.into_bits(), 0xafff);
 }
