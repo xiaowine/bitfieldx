@@ -2,13 +2,13 @@
 name = "bitfieldx"
 version = "0.1.0"
 edition = "2024"
+license = "Apache-2.0"
 description = "Define packed unsigned bitfields with const accessors and checked writes"
 readme = "README.md"
 repository = "https://github.com/xiaowine/bitfieldx"
 keywords = ["bitfield", "bitflags", "proc-macro", "protocol"]
 categories = ["data-structures", "encoding"]
-include = ["/src/**", "/examples/**", "/tests/**", "/docs/**", "/README.md", "/README.zh-CN.md"]
-publish = false
+include = ["/src/**", "/examples/**", "/tests/**", "/docs/**", "/README.md", "/README.zh-CN.md", "/LICENSE"]
 
 [lib]
 proc-macro = true

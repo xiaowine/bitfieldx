@@ -1,6 +1,6 @@
 # bitfieldx
 
-[English](README.md) · 简体中文 · [使用参考](docs/reference.zh-CN.md)
+[English](README.md) · 简体中文 · [使用参考](docs/reference.zh-CN.md) · [Apache-2.0](LICENSE)
 
 用 Rust 结构体声明位域。`#[bitfield]` 在编译时检查布局，将字段打包进一个无符号整数，并生成可在 `no_std` 中使用的 `const fn` 读写方法。
 

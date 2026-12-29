@@ -1,6 +1,6 @@
 # bitfieldx
 
-English · [简体中文](https://github.com/xiaowine/bitfieldx/blob/main/README.zh-CN.md) · [Reference](https://github.com/xiaowine/bitfieldx/blob/main/docs/reference.md)
+English · [简体中文](https://github.com/xiaowine/bitfieldx/blob/main/README.zh-CN.md) · [Reference](https://github.com/xiaowine/bitfieldx/blob/main/docs/reference.md) · [Apache-2.0](https://github.com/xiaowine/bitfieldx/blob/main/LICENSE)
 
 Define bitfields with a Rust struct. `#[bitfield]` checks the layout at compile time, packs the fields into one unsigned integer, and generates `const fn` accessors that work in `no_std` crates.
 
