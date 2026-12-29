@@ -1,6 +1,6 @@
 //! Combine bits 0–2 and 4–7 while keeping bit 3 independent.
 
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u8)]
 struct Register {

@@ -1,4 +1,4 @@
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u16)]
 #[derive(Clone, Copy, Default)]

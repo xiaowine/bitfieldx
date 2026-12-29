@@ -1,6 +1,6 @@
 //! Build a fixed header at compile time and reject invalid constants.
 
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u8)]
 struct Tag {

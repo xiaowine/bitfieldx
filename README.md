@@ -1,113 +1,103 @@
-# checked-bitfield
+# bitfieldx
 
-`#[bitfield]` 把具名结构体编译成一个整数及其 `const fn` 读写方法。字段按声明顺序从最低位开始排列，适用于控制字、状态标志和协议头。宏在编译主机上运行，生成的代码只使用 `core`，可用于 `#![no_std]` 和禁止 `unsafe` 的调用方。
+English · [简体中文](https://github.com/xiaowine/bitfieldx/blob/main/README.zh-CN.md)
 
-## 快速开始
+Define a register or packet header as a Rust struct. `#[bitfield]` packs its fields into one unsigned integer and generates `const fn` accessors. The macro checks the layout at compile time. A write that exceeds a field’s range returns `Err` and leaves the entire integer unchanged.
 
-本库使用 Rust 2024 edition，尚未发布到 crates.io。有仓库读取权限时，可在调用方的 `Cargo.toml` 中使用 Git 依赖。
+The generated code uses only `core`, works in `#![no_std]` crates, and requires no `unsafe` code.
 
-```toml
-[dependencies]
-checked-bitfield = { git = "https://github.com/xiaowine/checked-bitfield.git" }
-```
+## Quick start
 
-本地开发时，假设调用方和 `checked-bitfield` 两个目录同级，也可以使用路径依赖。
+Add one of these dependencies to `Cargo.toml`. The crate is not yet published on crates.io. The Git dependency requires read access to the repository.
 
 ```toml
 [dependencies]
-checked-bitfield = { path = "../checked-bitfield" }
+bitfieldx = { git = "https://github.com/xiaowine/bitfieldx.git" }
 ```
 
-下例将一个字节的低 4 位用作信息码，高 4 位用作长度。将 `#[bitfield]` 放在 `#[derive]` 前，让派生宏作用于生成的整数包装类型。
+If the two projects are in sibling directories, use a local path instead.
+
+```toml
+[dependencies]
+bitfieldx = { path = "../bitfieldx" }
+```
+
+The first field starts at bit 0. In this byte, `mode` occupies bits 0–2 and `enabled` occupies bit 7. Updating them preserves the four bits in between.
+
+| Bits | 7 | 6–3 | 2–0 |
+|---|---|---|---|
+| Field | `enabled` | `reserved` | `mode` |
+| `0x51` | `0` | `1010` | `001` |
+| `0xd6` | `1` | `1010` | `110` |
 
 ```rust
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u8)]
 #[derive(Clone, Copy, Default)]
-struct ServiceHeader {
-    #[bits(4)]
-    info: u8,
-    #[bits(4)]
-    length: u8,
+struct Control {
+    #[bits(3)]
+    mode: u8,
+    #[skip(4)]
+    reserved: (),
+    enabled: bool,
 }
 
 fn main() -> Result<(), &'static str> {
-    let mut header = ServiceHeader::from_bits(0x31);
-    assert_eq!((header.info(), header.length()), (1, 3));
+    let mut control = Control::from_bits(0x51);
+    assert_eq!(control.mode(), 1);
+    assert!(!control.enabled());
 
-    header.set_length(15)?;
-    assert_eq!(header.into_bits(), 0xf1);
-    assert!(header.set_length(16).is_err());
-    assert_eq!(header.into_bits(), 0xf1);
+    control.set_mode(6)?;
+    control.set_enabled(true);
+    assert_eq!(control.into_bits(), 0xd6);
 
-    let mut fresh = ServiceHeader::default();
-    fresh.set_info(2)?;
-    assert_eq!(fresh.into_bits(), 0x02);
+    assert!(control.set_mode(8).is_err());
+    assert_eq!(control.into_bits(), 0xd6);
     Ok(())
 }
 ```
 
-## 运行示例
+`mode` accepts `0..=7` even though the setter takes a `u8`. Use `?` to propagate a failed write. The setter for `enabled` returns `()` because every `bool` fits in one bit.
 
-```sh
-git clone https://github.com/xiaowine/checked-bitfield.git
-cd checked-bitfield
-cargo run --example basic
-```
+## Layout and accessors
 
-每个示例都能独立运行，无需传参。将 `basic` 换成下表中的示例名即可切换。对应源码位于 `examples/` 目录下的同名 `.rs` 文件中。
+Use `#[bitfield(T)]` on a struct with named fields and no generics or `where` clause. Choose `u8`, `u16`, `u32`, `u64`, or `u128` for `T`. Fields follow declaration order with no implicit padding. Put `#[derive(...)]` after `#[bitfield(T)]` so it applies to the generated `#[repr(transparent)]` wrapper.
 
-| 示例名 | 演示内容 |
-|---|---|
-| `basic` | 按顺序写入布尔值、窄整数和全宽整数，再从原始整数解码 |
-| `reserved_bits` | 用 `#[skip(4)]` 保留中间 4 位，分别修改两侧字段 |
-| `non_contiguous` | 组合分隔的两段数值，读写时保留中间的独立开关 |
-| `nested` | 取出内层位域，修改后写回外层 |
-| `enum_field` | 实现枚举与整数的双向转换，保留未知编码 |
-| `const_eval` | 在常量求值时构造字段并断言写入成功 |
-| `overflow` | 处理超出 4 位范围的值，验证原始整数没有改变 |
-
-## 声明布局
-
-`#[bitfield(T)]` 的 `T` 可选 `u8`、`u16`、`u32`、`u64` 或 `u128`。结构体必须使用具名字段，不支持泛型或 `where` 子句。第一个字段从 bit 0 开始，后续字段紧接前一字段，没有隐式对齐。
-
-| 声明 | 占用位数 | 写入方法 |
+| Declaration | Bits | Setter |
 |---|---:|---|
 | `enabled: bool` | 1 | `set_enabled(bool)` |
 | `index: u8` | 8 | `set_index(u8)` |
-| `#[bits(4)] priority: u8` | 4 | `set_priority(u8)`，检查 0–15 |
-| `#[bits(12)] length: u16` | 12 | `set_length(u16)`，检查 0–4095 |
-| `#[skip(3)] reserved: ()` | 3 | 无读写方法 |
-| `#[bits(2)] state: State` | 2 | `set_state(State)`，检查编码结果 |
+| `#[bits(4)] priority: u8` | 4 | `set_priority(u8)` checks `0..=15` |
+| `#[bits(12)] length: u16` | 12 | `set_length(u16)` checks `0..=4095` |
+| `#[skip(3)] reserved: ()` | 3 | No getter or setter |
+| `#[bits(2)] state: State` | 2 | `set_state(State)` checks the encoded value |
 
-- `#[bits(N)]` 只改变布局宽度，读写接口仍使用声明的字段类型。省略时，无符号整数占自身完整位宽，`bool` 占 1 位。
-- `#[skip(N)]` 必须配合 `()` 使用。留空位计入总宽度，读入已有报文后修改其他字段会保留其原值。若协议要求发送时留空位为零，可从 `from_bits(0)` 或派生的 `Default` 开始构造。
-- `N` 使用正整数字面量。每个字段至多一个 `bits` 或 `skip`，另可附加文档注释。字段上的注释会传给读取方法。
-- 直接使用定长无符号整数名。宏不解析类型别名，也不支持有符号整数、`usize`、`isize`、浮点数、数组或引用作为原生位域字段。
+- `#[bits(N)]` changes the width on the wire. The getter and setter still use the declared Rust type. Without it, an unsigned integer uses its full width.
+- `#[skip(N)]` reserves space in the layout. Start with `from_bits(0)` or derive `Default` to initialize reserved bits to zero.
+- Use a positive integer literal for `N` and at most one `#[bits]` or `#[skip]` per field. Field doc comments appear on getters.
+- Write primitive types directly. The macro does not resolve aliases. Signed integers, `usize`, `isize`, floats, arrays, and references are unsupported as native fields.
 
-### 生成的接口
+### Generated methods
 
-结构体使用 `#[repr(transparent)]` 包装 `T`。按需派生 `Copy`、`Default`、`Debug` 等 trait。`Debug` 展示底层包装值。读取各字段时调用同名方法，例如 `header.length()`。
-
-| 方法 | 语义 |
+| Method | Behavior |
 |---|---|
-| `from_bits(bits: T) -> Self` | 接收完整整数并保留所有位，不校验协议语义 |
-| `into_bits(self) -> T` | 消耗包装值并返回原始整数。需要继续使用该值时可派生 `Clone, Copy` |
-| `field(&self) -> F` | 返回字段类型 `F` 的值 |
-| `set_field(&mut self, value: F)` | `bool` 和全宽整数直接写入，返回 `()` |
-| `set_field(&mut self, value: F) -> Result<(), &'static str>` | 窄整数和自定义类型先检查范围，越界时整个整数保持原样 |
+| `from_bits(bits: T) -> Self` | Wraps the full integer without validating protocol semantics. |
+| `into_bits(self) -> T` | Consumes the wrapper and returns all bits. Derive `Clone, Copy` to keep using the value. |
+| `field(&self) -> F` | Reads a field of type `F` by value. |
+| `set_field(&mut self, value: F)` | Writes a `bool` or a full-width unsigned integer. |
+| `set_field(&mut self, value: F) -> Result<(), &'static str>` | Checks narrow integers and custom encodings before writing. |
 
-整数转换方法沿用结构体的可见性。字段读写方法沿用该字段的可见性，跨模块调用时要给相应字段加 `pub` 或 `pub(crate)`。所有字段名必须唯一，包括留空字段。生成的方法名不能与 `from_bits`、`into_bits` 或其他字段的读写方法冲突。用 `r#type` 声明关键字字段时，读取方法为 `r#type()`，写入方法为 `set_type(value)`。
+Conversions inherit the struct’s visibility. Accessors inherit the field’s visibility. Mark fields `pub` or `pub(crate)` for access from other modules. A field named `r#type` generates `r#type()` and `set_type(value)`.
 
-位宽和字段顺序决定原始编码。修改公开结构的布局前应核对既有数据的兼容性。将全宽整数改为窄字段还会改变 setter 的返回类型。错误字符串用于展示，调用方应根据 `Result` 分支处理失败。
+Field names must be unique, including skipped fields. Generated methods cannot collide with each other or with `from_bits` and `into_bits`. Changing the order or width changes the encoding. Narrowing an integer also changes its setter’s return type. Handle `Err` directly instead of matching the error text.
 
-### 字节序和留空位
+## Byte order and split fields
 
-先按协议字节序把字节转换为整数，再按位域布局读取。下例的 `index` 占 bit 0–7，bit 8–14 留空，`enabled` 占 bit 15。切换 `enabled` 时保留中间 7 位。
+Convert bytes to an integer in the protocol’s byte order before calling `from_bits`. Bit 0 is always the least significant bit of that integer. Here `index` occupies bits 0–7, bits 8–14 are reserved, and `enabled` occupies bit 15.
 
 ```rust
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u16)]
 struct Flags {
@@ -125,16 +115,16 @@ flags.set_index(0x42);
 assert_eq!(flags.into_bits().to_be_bytes(), [0x55, 0x42]);
 ```
 
-小端字段使用 `from_le_bytes` 和 `to_le_bytes`。若逻辑值分布在不连续的位置，按实际布局声明各段，再用普通方法组合。`non_contiguous` 示例把 bit 0–2 和 bit 4–7 组合成 7 位数值，保留 bit 3 的独立开关。它先写可能越界的高位，成功后再写已掩码的低位，避免越界时只更新一半。
+For little-endian data, use `from_le_bytes` and `to_le_bytes`. If a value spans separate bit ranges, declare each range as a field and combine them in an ordinary method. The `non_contiguous` example joins bits 0–2 and 4–7 while preserving the flag at bit 3. It writes the checked high part first so an overflow cannot leave a partial update.
 
-## 枚举和嵌套位域
+## Enums and nested bitfields
 
-自定义类型必须声明 `#[bits(N)]`，并提供可见的固有关联函数 `const fn from_bits(raw: T) -> Self` 和方法 `const fn into_bits(self) -> T`。`T` 取能容纳 N 位的最小定长无符号整数。例如 3 位用 `u8`，12 位用 `u16`。嵌套位域已生成这两个方法，底层类型也须匹配。
+Declare a custom field with `#[bits(N)]` and provide two visible inherent methods, `const fn from_bits(raw: T) -> Self` and `const fn into_bits(self) -> T`. Use the smallest fixed-width unsigned `T` that can hold `N` bits. For example, 3 bits use `u8` and 12 bits use `u16`. A nested bitfield already provides both methods if its storage type matches.
 
-下面用一个示例状态码展示如何保留未知值。嵌套字段的读取方法返回一个独立的值，修改后需写回外层。
+Decode every in-range bit pattern. An `Unknown` variant can preserve unrecognized codes. A nested getter returns a separate value, so write it back to update the parent.
 
 ```rust
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[derive(Debug, PartialEq)]
 enum State {
@@ -185,24 +175,22 @@ fn main() -> Result<(), &'static str> {
 }
 ```
 
-`from_bits` 必须能处理字段的所有原始值。枚举中未定义的编码可保留为 `Unknown(raw)`，或按具体协议归一化。宏只检查 `into_bits()` 返回的整数能否放入字段。
+## Diagnostics and constant evaluation
 
-## 编译诊断和赋值越界
-
-| 场景 | 结果与处理方式 |
+| Condition | Result |
 |---|---|
-| 总宽度正好等于底层类型位宽 | 正常编译 |
-| 总宽度小于底层类型位宽 | 默认警告，未分配的高位仍保留。确认是预留空间后，按提示补 `#[skip(N)]` 字段 |
-| 总宽度超过容量 | 编译错误，检查报错处的字段及之前的位宽 |
-| 位宽为零、超过字段类型容量、重复声明或给 `skip` 使用非 `()` 类型 | 编译错误，修改字段声明 |
-| 普通调用给 4 位字段写入 `16` | `16` 可以用 `u8` 表示，调用返回 `Err`。用 `?` 传播或显式处理错误 |
+| Fields and skipped bits fill the storage exactly | The layout compiles without a width warning. |
+| The layout leaves high bits unassigned | The macro warns by default and preserves those bits. Declare intentional gaps with `#[skip(N)]` on `()`. |
+| The layout exceeds storage or a field exceeds its type | Compilation fails at the offending field. |
+| A width is zero, two layout attributes appear on one field, or `#[skip]` uses a non-unit type | Compilation fails. |
+| A setter receives `16` for a 4-bit field | The call returns `Err` without changing any bits. |
 
-诊断使用英文。例如 `bitfield 'Header' uses 7 of 8 bits` 表示还剩 1 位。稳定版 Rust 借助 `deprecated` lint 发出这项警告，启用 `deny(deprecated)` 或 `deny(warnings)` 会将其升级为编译错误。
+The unassigned-bit warning uses Rust’s `deprecated` lint. `deny(deprecated)` or `deny(warnings)` promotes it to an error.
 
-所有生成的方法都支持常量求值。构造固定报文时可在 `const` 中断言写入成功。把下例的 `15` 改为 `16` 就会在编译时失败。仅在常量中保存 `Err` 本身是合法的。
+All generated methods are `const fn`. Storing an `Err` in a constant is valid. To reject an invalid value at compile time, assert that the write succeeded. Changing `15` to `16` below makes the assertion fail during constant evaluation.
 
 ```rust
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u8)]
 struct Tag {
@@ -221,7 +209,29 @@ const NAME_TAG: u8 = {
 assert_eq!(NAME_TAG, 0x2f);
 ```
 
-## 本地验证
+## Run the examples
+
+Run each example from the repository root. Replace `basic` with any name in the table. No arguments are required.
+
+```sh
+git clone https://github.com/xiaowine/bitfieldx.git
+cd bitfieldx
+cargo run --example basic
+```
+
+| Example | What it demonstrates |
+|---|---|
+| [`basic`](https://github.com/xiaowine/bitfieldx/blob/main/examples/basic.rs) | Pack a flag and two integers, then decode the result. |
+| [`reserved_bits`](https://github.com/xiaowine/bitfieldx/blob/main/examples/reserved_bits.rs) | Update both sides of a reserved range. |
+| [`non_contiguous`](https://github.com/xiaowine/bitfieldx/blob/main/examples/non_contiguous.rs) | Combine a split value without changing the flag between its parts. |
+| [`nested`](https://github.com/xiaowine/bitfieldx/blob/main/examples/nested.rs) | Modify a nested bitfield and write it back. |
+| [`enum_field`](https://github.com/xiaowine/bitfieldx/blob/main/examples/enum_field.rs) | Preserve unknown enum codes. |
+| [`const_eval`](https://github.com/xiaowine/bitfieldx/blob/main/examples/const_eval.rs) | Build a checked constant at compile time. |
+| [`overflow`](https://github.com/xiaowine/bitfieldx/blob/main/examples/overflow.rs) | Handle a rejected write and verify the original value. |
+
+## Development
+
+The crate uses Rust 2024. `cargo test` runs the layout and `no_std` consumer tests, the Rust snippets in the English README, and the macro’s compile-fail examples. Run the standalone examples separately with `cargo run --example`.
 
 ```sh
 cargo fmt --check
@@ -229,5 +239,3 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo doc --no-deps --open
 ```
-
-README 同时是 crate 首页。`cargo test` 运行这里的 Rust 示例、宏文档中的编译诊断用例、`tests/layout.rs` 的位宽边界测试以及 `tests/public_api.rs` 的 `no_std` 调用方测试。命令行示例由 `cargo run` 单独运行。

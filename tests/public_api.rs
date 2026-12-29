@@ -5,7 +5,7 @@
 
 pub mod wire {
     //! A public API with imports that can shadow generated paths.
-    use checked_bitfield::bitfield;
+    use bitfieldx::bitfield;
 
     /// The consumer uses a different result type in this module.
     pub type Result<T, E = u8> = core::result::Result<T, E>;
@@ -40,7 +40,7 @@ fn exported_accessors_preserve_the_top_bit_and_padding() {
 
 #[test]
 fn wider_input_is_checked_before_conversion_to_storage() {
-    use checked_bitfield::bitfield;
+    use bitfieldx::bitfield;
 
     #[bitfield(u8)]
     struct Byte {

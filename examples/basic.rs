@@ -1,6 +1,6 @@
 //! Pack a flag, a seven-bit length and an eight-bit sequence number.
 
-use checked_bitfield::bitfield;
+use bitfieldx::bitfield;
 
 #[bitfield(u16)]
 #[derive(Default)]
