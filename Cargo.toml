@@ -1,0 +1,19 @@
+[package]
+name = "insync-bitfield"
+version = "0.1.0"
+edition = "2024"
+description = "Define packed unsigned bitfields with const accessors and checked writes"
+readme = "README.md"
+repository = "https://github.com/xiaowine/insync-bitfield"
+keywords = ["bitfield", "bitflags", "proc-macro", "protocol"]
+categories = ["data-structures", "encoding"]
+include = ["/src/**", "/examples/**", "/tests/**", "/README.md"]
+publish = false
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = "2"
