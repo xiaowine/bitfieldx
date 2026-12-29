@@ -7,7 +7,7 @@ readme = "README.md"
 repository = "https://github.com/xiaowine/bitfieldx"
 keywords = ["bitfield", "bitflags", "proc-macro", "protocol"]
 categories = ["data-structures", "encoding"]
-include = ["/src/**", "/examples/**", "/tests/**", "/README.md", "/README.zh-CN.md"]
+include = ["/src/**", "/examples/**", "/tests/**", "/docs/**", "/README.md", "/README.zh-CN.md"]
 publish = false
 
 [lib]

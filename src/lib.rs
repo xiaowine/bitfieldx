@@ -13,42 +13,9 @@ use layout::{Field, Kind};
 
 /// Packs named fields into a transparent wrapper around a fixed-width unsigned integer.
 ///
-/// Fields start at the least significant bit and follow declaration order. Use
-/// `#[bits(N)]` for a narrower integer or custom type and `#[skip(N)]` on `()`
-/// to preserve N bits without generating accessors. A `bool` takes one bit.
-/// Place `#[derive(...)]` after this attribute to derive traits on the wrapper.
+#[doc = include_str!("../docs/reference.md")]
 ///
-/// The wrapper exposes `from_bits` and `into_bits` with the struct's visibility.
-/// Each field's visibility applies to its getter and `set_` method. All methods
-/// are `const fn`. Setters for narrow and custom fields return
-/// `Result<(), &'static str>` and leave every bit unchanged on failure.
-///
-/// ```
-/// use bitfieldx::bitfield;
-///
-/// #[bitfield(u8)]
-/// #[derive(Clone, Copy)]
-/// struct Control {
-///     enabled: bool,
-///     #[bits(3)]
-///     mode: u8,
-///     #[skip(4)]
-///     reserved: (),
-/// }
-///
-/// let mut value = Control::from_bits(0xa0);
-/// value.set_enabled(true);
-/// value.set_mode(5).unwrap();
-/// assert_eq!(value.mode(), 5);
-/// assert!(value.set_mode(8).is_err());
-/// assert_eq!(value.into_bits(), 0xab);
-/// ```
-///
-/// A custom field must provide `const fn from_bits(raw: T) -> Self` and
-/// `const fn into_bits(self) -> T`. Use the smallest unsigned integer `T` that
-/// fits the declared width. The decoder should handle every in-range bit pattern.
-///
-/// # Compile-time diagnostics
+/// # Compile-fail examples
 ///
 /// The sum of the field and padding widths must fit the storage type.
 ///
