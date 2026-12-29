@@ -1,6 +1,6 @@
 //! Read a nested value, modify it and write it back to the parent.
 
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u8)]
 struct Version {

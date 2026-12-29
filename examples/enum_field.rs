@@ -1,6 +1,6 @@
 //! Convert a two-bit field to an enum without losing unknown encodings.
 
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[derive(Debug, PartialEq)]
 enum Mode {

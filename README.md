@@ -1,4 +1,4 @@
-# insync-bitfield
+# checked-bitfield
 
 `#[bitfield]` 把具名结构体编译成一个整数及其 `const fn` 读写方法。字段按声明顺序从最低位开始排列，适用于控制字、状态标志和协议头。宏在编译主机上运行，生成的代码只使用 `core`，可用于 `#![no_std]` 和禁止 `unsafe` 的调用方。
 
@@ -8,20 +8,20 @@
 
 ```toml
 [dependencies]
-insync-bitfield = { git = "https://github.com/xiaowine/insync-bitfield.git" }
+checked-bitfield = { git = "https://github.com/xiaowine/checked-bitfield.git" }
 ```
 
-本地开发时，假设调用方和 `insync-bitfield` 两个目录同级，也可以使用路径依赖。
+本地开发时，假设调用方和 `checked-bitfield` 两个目录同级，也可以使用路径依赖。
 
 ```toml
 [dependencies]
-insync-bitfield = { path = "../insync-bitfield" }
+checked-bitfield = { path = "../checked-bitfield" }
 ```
 
 下例将一个字节的低 4 位用作信息码，高 4 位用作长度。将 `#[bitfield]` 放在 `#[derive]` 前，让派生宏作用于生成的整数包装类型。
 
 ```rust
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u8)]
 #[derive(Clone, Copy, Default)]
@@ -51,8 +51,8 @@ fn main() -> Result<(), &'static str> {
 ## 运行示例
 
 ```sh
-git clone https://github.com/xiaowine/insync-bitfield.git
-cd insync-bitfield
+git clone https://github.com/xiaowine/checked-bitfield.git
+cd checked-bitfield
 cargo run --example basic
 ```
 
@@ -107,7 +107,7 @@ cargo run --example basic
 先按协议字节序把字节转换为整数，再按位域布局读取。下例的 `index` 占 bit 0–7，bit 8–14 留空，`enabled` 占 bit 15。切换 `enabled` 时保留中间 7 位。
 
 ```rust
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u16)]
 struct Flags {
@@ -134,7 +134,7 @@ assert_eq!(flags.into_bits().to_be_bytes(), [0x55, 0x42]);
 下面用一个示例状态码展示如何保留未知值。嵌套字段的读取方法返回一个独立的值，修改后需写回外层。
 
 ```rust
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[derive(Debug, PartialEq)]
 enum State {
@@ -202,7 +202,7 @@ fn main() -> Result<(), &'static str> {
 所有生成的方法都支持常量求值。构造固定报文时可在 `const` 中断言写入成功。把下例的 `15` 改为 `16` 就会在编译时失败。仅在常量中保存 `Err` 本身是合法的。
 
 ```rust
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u8)]
 struct Tag {

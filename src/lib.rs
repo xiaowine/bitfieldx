@@ -24,7 +24,7 @@ use layout::{Field, Kind};
 /// `Result<(), &'static str>` and leave every bit unchanged on failure.
 ///
 /// ```
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 ///
 /// #[bitfield(u8)]
 /// #[derive(Clone, Copy)]
@@ -53,7 +53,7 @@ use layout::{Field, Kind};
 /// The sum of the field and padding widths must fit the storage type.
 ///
 /// ```compile_fail
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u8)]
 /// struct TooWide { flag: bool, index: u8 }
 /// ```
@@ -61,7 +61,7 @@ use layout::{Field, Kind};
 /// A field must fit its own type even when the overall layout fits.
 ///
 /// ```compile_fail
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u16)]
 /// struct InvalidField { #[bits(9)] index: u8, #[skip(7)] reserved: () }
 /// ```
@@ -69,7 +69,7 @@ use layout::{Field, Kind};
 /// Skipped fields require the unit type.
 ///
 /// ```compile_fail
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u8)]
 /// struct InvalidSkip { #[skip(8)] reserved: u8 }
 /// ```
@@ -77,7 +77,7 @@ use layout::{Field, Kind};
 /// A getter cannot share its name with a generated setter.
 ///
 /// ```compile_fail
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u16)]
 /// struct Collision { mode: u8, set_mode: u8 }
 /// ```
@@ -85,7 +85,7 @@ use layout::{Field, Kind};
 /// Field names must be unique, including skipped fields.
 ///
 /// ```compile_fail
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u8)]
 /// struct Duplicate { #[skip(4)] pad: (), #[skip(4)] pad: () }
 /// ```
@@ -93,7 +93,7 @@ use layout::{Field, Kind};
 /// Assert success in a constant initializer to reject an invalid write at build time.
 ///
 /// ```compile_fail
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u8)]
 /// struct InvalidConstant { #[bits(4)] value: u8, #[skip(4)] reserved: () }
 /// const BAD: () = {
@@ -106,7 +106,7 @@ use layout::{Field, Kind};
 ///
 /// ```compile_fail
 /// #![deny(deprecated)]
-/// use insync_bitfield::bitfield;
+/// use checked_bitfield::bitfield;
 /// #[bitfield(u8)]
 /// struct MissingBits { #[bits(7)] index: u8 }
 /// ```

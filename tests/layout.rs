@@ -1,4 +1,4 @@
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u16)]
 #[derive(Clone, Copy, Default)]

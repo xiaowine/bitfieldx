@@ -1,6 +1,6 @@
 //! Handle a rejected write without losing the last valid value.
 
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u8)]
 #[derive(Clone, Copy)]

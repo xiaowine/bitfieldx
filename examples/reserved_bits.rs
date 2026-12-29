@@ -1,6 +1,6 @@
 //! Preserve an unknown nibble when updating the fields on either side.
 
-use insync_bitfield::bitfield;
+use checked_bitfield::bitfield;
 
 #[bitfield(u8)]
 struct Control {
